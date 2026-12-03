@@ -97,25 +97,23 @@ function learningList(technology) {
 
 function renderPage(isNavigation) {
   const [section, slug, dimension] = location.hash.slice(1).split("/");
-  const isSkill = section === "skill";
+  const isArchitecture = section === "architecture" || section === "skill";
+  const group = isArchitecture && architectureGroups.find((item) => item.topics.some((topic) => topic.slug === slug));
+  const architectureTopic = group && group.topics.find((topic) => topic.slug === slug);
   const technology = section === "tech" && technologies.find((item) => item.slug === slug);
-  const pageName = isSkill ? "Skill" : technology?.name;
+  const pageName = isArchitecture ? (architectureTopic?.title || architectureTitle) : technology?.name;
   document.title = pageName ? `${pageName} · ${siteTitle}` : siteTitle;
 
   for (const tab of tabs) {
-    if (tab.dataset.tab === (isSkill ? "skill" : "tech")) {
+    if (tab.dataset.tab === (isArchitecture ? "architecture" : "tech")) {
       tab.setAttribute("aria-current", "page");
     } else {
       tab.removeAttribute("aria-current");
     }
   }
 
-  if (isSkill) {
-    page.innerHTML = `
-      <section aria-labelledby="page-title">
-        <header class="page-heading"><h2 id="page-title" tabindex="-1">Skill</h2></header>
-        <p class="empty">暂无 Skill。</p>
-      </section>`;
+  if (isArchitecture) {
+    page.innerHTML = architectureTopic ? architecturePage(architectureTopic, group) : architectureCatalog();
   } else {
     page.innerHTML = technology ? learningPage(technology) : catalog();
   }
