@@ -1,55 +1,86 @@
 const capabilityGroups = [
-  ["核心业务", "teal", [["样本管理", "sample"], ["分析方案", "sample"], ["生信分析", "workflow"], ["结果交付", "render"], ["报告生成", "render"], ["客户重分析", "project"]]],
-  ["经营管理", "blue", [["客户管理", "crm"], ["合同管理", "crm"], ["项目管理", "project"], ["产品管理", "crm"], ["回款管理", "crm"], ["发票管理", "crm"]]],
+  ["核心业务", "blue", [["样本管理", "sample"], ["分析方案", "sample"], ["生信分析", "workflow"], ["结果交付", "render"], ["报告生成", "render"], ["客户重分析", "project"]]],
+  ["经营管理", "teal", [["客户管理", "crm"], ["合同管理", "crm"], ["项目管理", "project"], ["产品管理", "crm"], ["回款管理", "crm"], ["发票管理", "crm"]]],
   ["公共功能", "purple", [["用户管理", "access"], ["角色权限", "access"], ["消息通知", "context"], ["文件管理", "render"], ["操作日志", "container"], ["任务管理", "render"]]],
   ["专业引擎", "gold", [["参数编辑器", "workflow"], ["原子节点", "workflow"], ["流程编排", "workflow"], ["图片渲染", "render"], ["报告引擎", "render"], ["分析执行", "project"]]],
   ["基础设施", "slate", [["身份认证", "access"], ["数据库", "container"], ["对象存储", "container"], ["任务队列", "container"], ["系统监控", "practice"], ["备份恢复", "practice"]]],
 ];
 const contextActors = [
-  ["管理员", "配置用户与角色管理"], ["销售", "建立客户、合同及商务项目"],
-  ["运营", "接收商务项目并协调交接"], ["生信工程师", "配置样本、方案、流程并提交结果"],
-  ["客户", "看结果并发起经授权的工具重绘"],
+  ["客户", "查看结果、发起重分析"], ["销售", "客户与合同管理"], ["运营", "项目交接与跟进"],
+  ["生信工程师", "分析方案、执行与交付"], ["管理员", "用户与角色管理"],
 ];
 const contextSystems = [
-  ["本地生信客户端", "上传输入和结果，协议待核实"], ["Nextflow 分析环境", "本地运行流程，回传路径待核实"],
-  ["外部通知系统", "候选 · 发送业务通知"], ["外部财务系统", "候选 · 同步回款或开票信息"],
+  ["本地生信客户端", "Nextflow 分析环境", "分析任务与结果"],
+  ["外部通知服务", "邮件 / 短信（候选）", "通知请求"],
+  ["外部财务系统", "财务对接（候选）", "财务数据"],
 ];
+
 const containers = [
-  ["web", "Web 前端", "React · Vite 构建", "方向", 0, 0],
-  ["api", "业务 API", "FastAPI · Uvicorn / Python", "方向", 1, 0],
-  ["auth", "身份认证", "Supabase Auth", "方向", 0, 1],
-  ["db", "业务存储", "PostgreSQL", "方向", 1, 1],
-  ["broker", "消息代理", "Redis · 计划", "计划", 2, 0],
-  ["worker", "任务 Worker", "Celery · 调用 R / Python", "计划", 3, 0],
-  ["storage", "对象存储", "Supabase Storage", "方向", 2, 1],
-  ["local", "本地分析环境", "客户端 · Nextflow", "边界待核实", 4, 1],
+  ["browser", "用户浏览器", "经 HTTPS 访问", "外部", "neutral", 253, 12, 194, 53],
+  ["web", "Web 前端", "React · Vite 构建", "已知方向", "blue", 72, 112, 555, 62],
+  ["auth", "身份认证", "Supabase Auth", "已知方向", "purple", 56, 220, 140, 62],
+  ["api", "业务 API 服务", "FastAPI · Uvicorn / Python", "已知方向", "teal", 235, 220, 334, 62],
+  ["db", "业务数据库", "PostgreSQL", "已知方向", "neutral", 55, 385, 151, 64],
+  ["broker", "消息代理", "Redis（计划）", "计划", "gold", 274, 385, 152, 64],
+  ["storage", "对象存储", "Supabase Storage", "已知方向", "neutral", 496, 385, 151, 64],
+  ["worker", "分析 Worker", "Celery（计划）", "计划", "teal", 274, 530, 152, 61],
+  ["script", "专业脚本", "R / Python · Worker 调用", "执行单元", "teal", 496, 530, 151, 61],
+  ["local", "本地生信环境", "客户端 · Nextflow", "边界待核实", "neutral", 249, 683, 202, 61],
 ];
+
 const containerLinks = [
-  ["web", "api", "HTTPS / JSON"], ["web", "auth", "登录与令牌"], ["api", "auth", "验签信息"],
-  ["api", "db", "业务数据 / SQL"], ["web", "storage", "授权上传"], ["api", "broker", "投递任务"],
-  ["broker", "worker", "派发任务"], ["worker", "db", "更新任务状态"], ["worker", "storage", "读输入 / 写输出"],
-  ["api", "local", "分析配置 / 结果回传（待核实）"],
+  ["browser", "web", "HTTPS", [[350,65],[350,112]], [382,92]],
+  ["web", "auth", "登录与令牌", [[126,174],[126,220]], [167,200]],
+  ["web", "api", "HTTP API", [[402,174],[402,220]], [445,200]],
+  ["api", "auth", "验签", [[235,250],[196,250]], [216,240]],
+  ["api", "db", "SQL", [[272,282],[272,334],[130,334],[130,385]], [190,325]],
+  ["api", "broker", "投递任务", [[350,282],[350,385]], [391,321]],
+  ["api", "storage", "文件授权", [[512,282],[512,385]], [550,325]],
+  ["web", "storage", "授权上传", [[606,174],[630,198],[630,385]], [622,354]],
+  ["broker", "worker", "派发任务", [[350,449],[350,530]], [386,485]],
+  ["worker", "db", "更新状态", [[274,555],[130,555],[130,449]], [192,545]],
+  ["worker", "storage", "读输入 / 写输出", [[408,530],[408,495],[571,495],[571,449]], [499,486]],
+  ["worker", "script", "执行", [[426,560],[496,560]], [460,550]],
+  ["api", "local", "任务与结果（待核实）", [[569,243],[676,243],[676,713],[451,713]], [567,704], "dashed"],
 ];
+
 const dependencies = [
-  ["customer", "客户管理", 0, 0, []],
-  ["contract", "合同管理", 1, 0, ["customer"]],
-  ["business", "商务项目管理", 2, 0, ["contract"]],
-  ["samples", "样本管理", 1, 1, []],
-  ["plan", "分析方案", 2, 1, ["samples"]],
-  ["parameter", "参数定义", 0, 2, []],
-  ["node", "原子节点", 1, 2, ["parameter"]],
-  ["workflow", "流程定义", 2, 2, ["node"]],
-  ["instance", "分析实例管理", 3, 0, ["business", "plan", "workflow"]],
-  ["execution", "分析执行", 4, 0, ["instance"]],
-  ["rendering", "图片渲染", 4, 1, ["execution", "parameter"]],
-  ["delivery", "结果交付", 5, 0, ["execution", "rendering"]],
-  ["report", "报告管理", 5, 2, ["delivery"]],
+  ["report", "报告管理", 48, 14, "teal", ["delivery"]],
+  ["delivery", "结果交付", 275, 14, "teal", ["execution", "rendering"]],
+  ["execution", "分析执行", 275, 111, "teal", ["instance"]],
+  ["rendering", "图片渲染", 506, 111, "gold", ["execution", "parameter"]],
+  ["instance", "分析实例", 275, 208, "teal", ["business", "plan", "workflow"]],
+  ["business", "商务项目", 48, 311, "blue", ["contract"]],
+  ["plan", "分析方案", 275, 311, "teal", ["samples"]],
+  ["workflow", "流程定义", 506, 311, "gold", ["node"]],
+  ["contract", "合同管理", 48, 410, "blue", ["customer"]],
+  ["samples", "样本管理", 275, 410, "teal", []],
+  ["node", "原子节点", 506, 410, "gold", ["parameter"]],
+  ["customer", "客户管理", 48, 509, "blue", []],
+  ["parameter", "参数定义", 506, 509, "gold", []],
 ];
+
+const dependencyRoutes = {
+  "report/delivery": [[198,39],[275,39]],
+  "delivery/execution": [[350,64],[350,111]],
+  "delivery/rendering": [[425,39],[581,39],[581,111]],
+  "rendering/execution": [[506,136],[425,136]],
+  "rendering/parameter": [[656,136],[675,136],[675,534],[656,534]],
+  "execution/instance": [[350,161],[350,208]],
+  "instance/business": [[310,258],[310,281],[123,281],[123,311]],
+  "instance/plan": [[350,258],[350,311]],
+  "instance/workflow": [[391,258],[391,281],[581,281],[581,311]],
+};
+
 const globalFlow = [
-  ["销售", "建立客户与合同"], ["销售", "建立商务项目"], ["运营", "接收项目 · 交接待确认"],
-  ["生信工程师", "配置样本与分析方案"], ["系统", "执行分析并记录状态"], ["生信工程师", "提交结果"],
-  ["客户", "查看结果、下载报告"], ["客户", "申请重分析 → 回到方案配置"],
+  ["销售", "建立客户"], ["销售", "建立合同"], ["销售", "添加商务项目"], ["运营", "接收项目"],
+  ["生信工程师", "配置样本与方案"], ["生信工程师", "执行分析", null, "系统执行"],
+  ["生信工程师", "提交结果"], ["客户", "查看结果"], ["客户", "报告与下载"],
 ];
+const globalFlowBranches = {
+  feedback: { from: 7, to: 4, label: "客户重分析" },
+  parallel: { from: 1, label: "回款 / 开票" },
+};
 
 const sequences = {
   "sample-save": { title: "导入样本并保存分析方案", actors: ["工程师", "Web", "API", "PostgreSQL"], messages: [

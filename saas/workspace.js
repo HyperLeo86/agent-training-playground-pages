@@ -39,7 +39,7 @@ function systemCard(key, body) {
 
 function capabilityView() {
   return `<div class="capability-groups">${capabilityGroups.map(([name, color, entries], index) => `
-    <div class="capability-group tone-${color}"><h4>${name}</h4><div class="capability-items">
+    <div class="capability-group tone-${color}"><h4><span>S${index + 1}</span> ${name}</h4><div class="capability-items">
       ${entries.map(([entry], position) => `<button type="button" data-action="capability" data-value="${index}/${position}" aria-pressed="${index === 0 && position === 0}">${entry}</button>`).join("")}
     </div></div>`).join("")}</div>
     <div class="detail-panel" id="capability-detail" aria-live="polite"></div>
@@ -66,28 +66,43 @@ function showCapability(value) {
 }
 
 function contextView() {
-  const list = (items) => items.map(([name, detail]) => `<li><b>${name}</b><span>${detail}</span></li>`).join("");
-  return `<div class="context-map"><div class="context-list"><h4>外部角色</h4><ul>${list(contextActors)}</ul></div>
-    <div class="context-center"><span aria-hidden="true">⟷</span><div class="context-boundary"><b>Scale 云端 SaaS</b><small>系统边界</small></div><span aria-hidden="true">⟷</span></div>
-    <div class="context-list"><h4>外部系统</h4><ul>${list(contextSystems)}</ul></div></div>`;
+  const people = contextActors.map(([label, caption], index) => ({
+    x: 17 + index * 140, y: 15, w: 124, h: 65, label, caption, tone: "blue",
+  }));
+  const system = { x: 221, y: 151, w: 270, h: 88, label: "Scale 云端 SaaS", caption: "本次建模的系统边界", tone: "blue emphasis" };
+  const systems = contextSystems.map(([label, caption], index) => ({
+    x: 44 + index * 230, y: 340, w: 172, h: 66, label, caption, tone: "neutral",
+  }));
+  const lines = people.map((node, index) => {
+    const startX = node.x + node.w / 2;
+    const endX = 244 + index * 56;
+    const middle = 101 + (index % 2) * 16;
+    return { points: [[startX, 80], [startX, middle], [endX, middle], [endX, 151]] };
+  });
+  for (const [index, node] of systems.entries()) {
+    const startX = 265 + index * 91;
+    const endX = node.x + node.w / 2;
+    lines.push({ points: [[startX, 239], [startX, 297], [endX, 297], [endX, 340]],
+      label: contextSystems[index][2], labelAt: [(startX + endX) / 2, 286] });
+  }
+  return `${mapDiagram("context-graph", "角色、Scale 系统边界与外部系统", 718, 425, [...people, system, ...systems], lines)}
+    <p class="subnote">上方是使用系统的角色，下方是对接系统。Scale 的业务范围包括生信分析、经营与交付，候选对接按原笔记标注。</p>`;
 }
 
 function containerView() {
-  const nodes = containers.map(([id, label, , status, x, y]) => ({
-    id, label, caption: status, x, y, tone: status === "计划" ? "plan-node" : status === "边界待核实" ? "external-node" : "",
-  }));
-  return `${diagramGraph("container-graph", "云端运行单元与本地边界", nodes, containerLinks, {
-      boundary: '<rect class="graph-boundary" x="8" y="8" width="675" height="192" rx="10"/>',
-    })}
-    <p class="subnote">主要节点属于云端；「本地分析环境」位于外部边界。Docker Compose 是候选部署方式，实际部署与协议细节待核实。</p>
+  const nodes = containers.map(([, label, caption, , tone, x, y, w, h]) => ({ label, caption, tone, x, y, w, h }));
+  const lines = containerLinks.map(([, , label, points, labelAt, tone]) => ({ label, points, labelAt, tone }));
+  const boundary = '<g class="map-boundary"><rect x="24" y="77" width="646" height="546" rx="14"/><text x="43" y="99">Scale 云端系统边界</text></g>';
+  return `${mapDiagram("container-graph", "云端运行单元与本地边界", 703, 760, nodes, lines, boundary)}
+    <p class="subnote">Redis、Celery 为计划组件，脚本由 Worker 调用。Docker Compose 是候选部署方式，实际部署与本地回传协议待核实。</p>
     <div class="container-key">${containers.map(([, label, description, status]) => `<div><b>${label}</b><span>${description}</span><small>${status}</small></div>`).join("")}</div>
     <details class="inside-details"><summary>展开通信契约</summary>${edgeList(containerLinks, (id) => containers.find((item) => item[0] === id)[1])}</details>
     <p class="subnote"><a href="https://c4model.com/diagrams/container">C4 Container 的定义</a></p>`;
 }
 
 function dependencyView() {
-  const nodes = dependencies.map(([id, label, x, y]) => ({ id, label, x, y }));
-  const edges = dependencies.flatMap(([id, , , , targets]) => targets.map((target) => [id, target, "依赖"]));
+  const nodes = dependencies.map(([id, label, x, y, tone]) => ({ id, label, x, y, w: 150, h: 50, tone }));
+  const edges = dependencies.flatMap(([id, , , , , targets]) => targets.map((target) => [id, target, "依赖"]));
   const label = (id) => nodes.find((node) => node.id === id).label;
   const direct = new Set(edges.filter(([from]) => from === selectedDependency).map(([, to]) => to));
   const reverse = new Set(edges.filter(([, to]) => to === selectedDependency).map(([from]) => from));
@@ -105,13 +120,28 @@ function dependencyView() {
   const selected = selectedDependency && `<div class="detail-panel" aria-live="polite"><strong>${label(selectedDependency)}</strong>
     <span>直接依赖：${list(direct)}</span><span>直接影响：${list(reverse)}</span>
     <span>潜在间接影响：${list([...impacted].filter((id) => !reverse.has(id)))}</span></div>`;
+  const connections = edges.map(([from, to]) => {
+    const a = nodes.find((node) => node.id === from);
+    const b = nodes.find((node) => node.id === to);
+    const key = `${from}/${to}`;
+    const route = dependencyRoutes[key] || [[a.x + 75, a.y + a.h], [b.x + 75, b.y]];
+    const text = {
+      "delivery/execution": ["依赖结果", [388, 91]],
+      "instance/business": ["项目归属", [221, 274]],
+      "instance/workflow": ["流程定义", [486, 274]],
+    }[key];
+    const emphasis = !selectedDependency ? "" : from === selectedDependency || to === selectedDependency ? "strong" : "muted";
+    return { points: route, tone: `${emphasis} ${to === "parameter" && from === "rendering" ? "dashed" : ""}`, label: text?.[0], labelAt: text?.[1] };
+  });
+  const selectable = nodes.map((node) => ({
+    ...node, action: "dependency", key: node.id, selected: node.id === selectedDependency,
+    tone: `${node.tone} ${direct.has(node.id) ? "direct" : reverse.has(node.id) ? "dependent" :
+      impacted.has(node.id) ? "indirect" : selectedDependency && node.id !== selectedDependency ? "muted" : ""}`,
+  }));
   return `<div class="actions"><button type="button" data-action="dependency" data-value="parameter">试查参数定义</button><button type="button" data-action="dependency" data-value="">恢复完整视图</button></div>
-    ${diagramGraph("dependency-graph", "箭头由依赖方指向被依赖方", nodes, edges, {
-      action: "dependency", selected: selectedDependency,
-      edgeTone: (from, to) => !selectedDependency ? "" : (from === selectedDependency || to === selectedDependency ? "edge-strong" : "edge-muted"),
-      nodeTone: (id) => id === selectedDependency ? "selected" : direct.has(id) ? "direct-node" :
-        reverse.has(id) ? "focus-node" : impacted.has(id) ? "indirect-node" : selectedDependency ? "muted-node" : "",
-    })}${selected || ""}
+    ${mapDiagram("dependency-graph", "箭头由依赖方指向被依赖方", 696, 590, selectable, connections)}
+    <p class="dependency-legend"><span class="tone-blue">商务模块</span><span class="tone-teal">核心业务</span><span class="tone-gold">专业引擎</span><span class="tone-purple">认证与权限跨模块适用</span></p>
+    ${selected || ""}
     <p class="subnote">高亮显示直接依赖、直接影响和间接影响。潜在影响范围用于复核，实际代码改动仍需查证。</p>
     <details class="inside-details"><summary>展开完整依赖清单</summary>${edgeList(edges, label)}</details>`;
 }
@@ -180,7 +210,7 @@ function initSystem() {
     systemCard("context", contextView()),
     systemCard("container", containerView()),
     systemCard("dependencies", '<div id="dependency-content"></div>'),
-    systemCard("global-flow", `${swimlanes(globalFlow, "全局业务流程泳道")}<p class="notice"><strong>并行商务支线</strong> · 回款与开票按合同条件分别开展。客户重分析反馈至方案配置；具体审批与交接待确认。</p>`),
+    systemCard("global-flow", `${swimlanes(globalFlow, "global-lanes", "全局业务流程泳道", globalFlowBranches)}<p class="notice"><strong>并行商务支线</strong> · 回款与开票按合同条件分别开展。客户重分析反馈至方案配置；具体审批与交接待确认。</p>`),
     systemCard("sequence", '<div id="sequence-content"></div>'),
   ].join("");
   showCapability("0/0");
@@ -227,34 +257,43 @@ function tracePanel(mod, selected = null) {
 }
 
 function decisionTable(mod, result = null) {
-  return `<ul class="decision-rules">${mod.rules.map(([, label, remedy], index) => {
+  const rows = mod.rules.map(([, label, remedy], index) => {
     const row = result?.rows[index];
     const state = row ? { yes: "通过", no: "未通过", unknown: "待确认" }[row.outcome] : "";
-    return `<li class="${row?.outcome || ""}"><b>${label}</b><small>${remedy}</small>
-      ${state ? `<div class="rule-conclusion"><span class="scope ${row.outcome === "yes" ? "all" : row.outcome === "no" ? "no" : "pending"}">${state}</span>
-       <button type="button" data-action="rule" data-value="${index}" data-rule-id="${identifiers.rule(mod, index)}">${identifiers.rule(mod, index)}</button></div>` : ""}</li>`;
-  }).join("")}</ul>`;
+    const scope = { yes: "all", no: "no", unknown: "pending" }[row?.outcome];
+    return `<tr><th scope="row">${label}</th><td>${remedy}</td>${row ? `<td><span class="matrix-cell ${scope}">${state}</span></td>
+      <td><button type="button" data-action="rule" data-value="${index}" data-rule-id="${identifiers.rule(mod, index)}">${identifiers.rule(mod, index)}</button></td>` : ""}</tr>`;
+  }).join("");
+  return `<div class="table-scroll decision-table" tabindex="0" role="region" aria-label="子决策条件表"><table>
+    <thead><tr><th scope="col">判定条件</th><th scope="col">未满足时怎么处理</th>
+    ${result ? '<th scope="col">当前结果</th><th scope="col">规则</th>' : ""}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function decisionMarkup(mod) {
-  return `<p class="notice">简化 DRD（DMN-inspired）· 输入条件分别判定，任意失败即拒绝，未失败但有未知条件时等待确认。</p>
-    <div class="decision-grid">
+  return `<div id="decision-diagram"></div>
+    <p class="diagram-legend"><b>蓝色</b> 最终决策 <b>金色</b> 子决策 <b>椭圆</b> 输入数据</p>
+    <div class="decision-simulator">
       <form id="decision-form" class="fields">
-        <h4>输入条件</h4>
+        <h4>决策模拟器</h4>
+        <p class="subnote">改变输入，观察决策结果和图中的子决策状态。</p>
         <div class="compact-links preset-buttons">${[["pass","成功"],["one","单条件失败"],["many","多条件失败"],["edge","边界"],["reset","恢复默认"]].map(([key, title]) =>
           `<button type="button" data-action="preset" data-value="${key}">${title}</button>`).join("")}</div>
-        ${mod.slug === "access" ? accessFields() : mod.rules.map(([key, label]) => `<label>${label}<select name="${key}"><option value="yes">是</option><option value="no">否</option><option value="unknown">待确认</option></select></label>`).join("")}
+        ${mod.slug === "access" ? accessFields() : mod.rules.map(([key, label]) => `<fieldset class="signal-row"><legend>${label}</legend><div>
+          ${[["yes","是"],["no","否"],["unknown","待确认"]].map(([value, name]) =>
+            `<label><input type="radio" name="${key}" value="${value}" ${value === "yes" ? "checked" : ""}><span>${name}</span></label>`).join("")}
+        </div></fieldset>`).join("")}
       </form>
-      <div><h4>子决策与最终判断</h4><div id="decision-reading"></div></div>
-    </div><p class="subnote"><a href="https://www.omg.org/dmn/">了解 OMG DMN 标准</a> · 当前规则为设计审核示例。</p>`;
+      <div id="decision-reading"></div>
+    </div><p class="subnote"><a href="https://www.omg.org/dmn/">了解 OMG DMN 标准</a> · 图与规则表为教学示例，供设计审核。</p>`;
 }
 
 function updateDecision(mod) {
   const form = byId("decision-form");
   const result = decisionResult(mod, mod.slug === "access" ? accessRead(form, mod) : (key) => form.elements[key].value);
   const failed = result.rows.filter((row) => row.outcome !== "yes");
+  replaceDiagram(byId("decision-diagram"), () => decisionRequirements(mod, `drd-${mod.slug}`, result));
   byId("decision-reading").innerHTML = `<div class="decision-status ${result.status === "允许" ? "allow" : result.status === "拒绝" ? "deny" : "uncertain"}" role="status">
-    <strong>${result.status}</strong><span>${failed.length ? failed.map((row) => row.remedy).join("；") : `可以执行「${mod.action}」的教学路径。`}</span>
+    <small>最终决策</small><strong>${result.status}</strong><span>${failed.length ? failed.map((row) => row.remedy).join(" · ") : `可以执行「${mod.action}」的教学路径。`}</span>
     </div>${decisionTable(mod, result)}`;
 }
 
@@ -289,10 +328,10 @@ function moduleViewMarkup(mod, view, comparison = false) {
   if (view === "flow") return `${comparison ? "" : `<div class="actions flow-switch">
     <button type="button" data-action="flow-mode" data-value="flow" aria-pressed="${!swimlaneMode}">流程图</button>
     <button type="button" data-action="flow-mode" data-value="lanes" aria-pressed="${swimlaneMode}">泳道图</button></div>`}
-    ${swimlaneMode && !comparison ? swimlanes(mod.flow, `${mod.name}泳道`) : flowDiagram(mod.flow, `flow-${mod.slug}`, mod.scenario)}
+    ${swimlaneMode && !comparison ? swimlanes(mod.flow, `lanes-${mod.slug}`, `${mod.name} · 泳道图`) : flowDiagram(mod.flow, `flow-${mod.slug}`, mod.scenario)}
     <p class="notice"><b>异常路径</b> · ${mod.exception}</p>`;
   if (view === "state") return stateDiagram(mod);
-  if (view === "decision") return comparison ? decisionTable(mod) : decisionMarkup(mod);
+  if (view === "decision") return comparison ? `${decisionRequirements(mod, `compare-drd-${mod.slug}`)}${decisionTable(mod)}` : decisionMarkup(mod);
   return permissionsTable(mod.permissions, `${mod.name}权限矩阵`);
 }
 
@@ -386,7 +425,7 @@ function highlightNavigation(section, label) {
 
 let moduleRoute = "";
 function routeFromHash(scroll = true) {
-  const [root, id, view] = location.hash.slice(1).split("/");
+  const [root, id, view, mode] = location.hash.slice(1).split("/");
   let section = sectionById[root] ? root : "overview";
   let title = sectionById[section];
   let target = byId(section);
@@ -395,10 +434,11 @@ function routeFromHash(scroll = true) {
     const compares = root === "compare";
     const mod = moduleFor(id) || selectedModule;
     const activeView = compares ? (viewName(id) ? id : "er") : (viewName(view) ? view : "prototype");
-    const nextRoute = `${root}/${mod.slug}/${activeView}`;
+    const lanes = !compares && activeView === "flow" && mode === "lanes";
+    const nextRoute = `${root}/${mod.slug}/${activeView}${lanes ? "/lanes" : ""}`;
     if (moduleRoute !== nextRoute) {
       selectedEntity = "";
-      swimlaneMode = false;
+      swimlaneMode = lanes;
       if (!compares) {
         selectedModule = mod;
         selectedView = activeView;
@@ -406,7 +446,7 @@ function routeFromHash(scroll = true) {
       showModule(mod, activeView, compares);
       moduleRoute = nextRoute;
     }
-    title = compares ? `工具比较 · ${viewName(activeView)}` : `${mod.name} · ${viewName(activeView)}`;
+    title = compares ? `工具比较 · ${viewName(activeView)}` : `${mod.name} · ${lanes ? "泳道图" : viewName(activeView)}`;
     target = byId(id ? "module-focus" : "modules");
   } else if (systemIds.includes(root)) {
     section = "system";
@@ -460,9 +500,7 @@ function handleAction(element) {
   } else if (action === "sequence") sequenceCommand(value);
   else if (action === "preset") decisionPreset(selectedModule, value);
   else if (action === "flow-mode") {
-    swimlaneMode = value === "lanes";
-    byId("view-content").innerHTML = moduleViewMarkup(selectedModule, "flow");
-    byId("view-content").querySelector(`[data-value="${value}"]`).focus({ preventScroll: true });
+    location.hash = `${moduleHash(selectedModule, "flow")}${value === "lanes" ? "/lanes" : ""}`;
   }
 }
 

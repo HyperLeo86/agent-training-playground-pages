@@ -195,28 +195,183 @@ function flowDiagram(steps, id, title) {
     </ol></details>`;
 }
 
-function swimlanes(steps, title) {
+function mapDiagram(id, title, width, height, nodes, lines, backdrop = "") {
+  const marker = `map-arrow-${id}`;
+  const lineMarkup = lines.map(({ points, label, labelAt, tone = "", anchor = "middle" }) => `
+    <g class="map-connection ${tone}">
+      <polyline points="${points.map((point) => point.join(",")).join(" ")}" marker-end="url(#${marker})"/>
+      ${label ? `<text class="map-edge-label" x="${labelAt[0]}" y="${labelAt[1]}" text-anchor="${anchor}">${escapeHtml(label)}</text>` : ""}
+    </g>`).join("");
+  const nodeMarkup = nodes.map(({ x, y, w, h, label, caption, tone = "", shape, action, key, selected, lines, title: description }) => {
+    const shapeMarkup = shape === "diamond"
+      ? `<polygon points="${w / 2},0 ${w},${h / 2} ${w / 2},${h} 0,${h / 2}"/>`
+      : `<rect width="${w}" height="${h}" rx="${shape === "pill" ? h / 2 : 8}"/>`;
+    const interactive = action ? `role="button" tabindex="0" data-action="${action}" data-value="${key}" aria-label="${escapeHtml(label)}" aria-pressed="${Boolean(selected)}"` : "";
+    return `<g class="map-node ${tone}${selected ? " selected" : ""}" transform="translate(${x} ${y})" ${interactive}>
+      ${description ? `<title>${escapeHtml(description)}</title>` : ""}${shapeMarkup}
+      <text x="${w / 2}" y="${h / 2 + (lines ? -8 : caption ? -5 : 0)}" dominant-baseline="middle">${lines
+        ? lines.map((line, index) => `<tspan x="${w / 2}" dy="${index ? 16 : 0}">${escapeHtml(line)}</tspan>`).join("")
+        : escapeHtml(label)}</text>
+      ${caption ? `<text class="map-node-caption" x="${w / 2}" y="${h / 2 + 14}" dominant-baseline="middle">${escapeHtml(caption)}</text>` : ""}
+    </g>`;
+  }).join("");
+  const svg = `<svg class="pdf-map" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" aria-label="${escapeHtml(title)}">
+    <defs><marker id="${marker}" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z"/></marker></defs>
+    ${backdrop}${lineMarkup}${nodeMarkup}
+  </svg>`;
+  return `${scrollDiagram(id, title, svg)}<p class="map-scroll-tip">图内可横向滑动，也可用 ＋／− 调整大小。</p>`;
+}
+
+function swimlanes(steps, id, title, branches = {}) {
   const lanes = [...new Set(steps.map(([actor]) => actor))];
-  return `<div class="table-scroll" tabindex="0" role="region" aria-label="${title}"><table class="swimlane">
-    <thead><tr><th scope="col">步骤</th>${lanes.map((lane) => `<th scope="col">${lane}</th>`).join("")}</tr></thead>
-    <tbody>${steps.map(([actor, action], index) => `<tr><th scope="row">${index + 1}</th>${lanes.map((lane) =>
-      `<td>${actor === lane ? `<span class="lane-action">${action}</span>` : ""}</td>`).join("")}</tr>`).join("")}</tbody>
-  </table></div>`;
+  const hasDecisions = steps.some(([, , alternative]) => alternative);
+  if (hasDecisions) lanes.push("分支处理");
+  const laneWidth = 166;
+  const left = 16;
+  const top = 16;
+  const rowGap = 70;
+  const width = laneWidth * lanes.length + left * 2;
+  const height = top + 46 + rowGap * (steps.length + Boolean(branches.parallel)) + 19;
+  const colors = ["blue", "purple", "teal", "gold", "neutral"];
+  const laneCenter = (index) => left + laneWidth * (index + .5);
+  const stepNodes = steps.map(([actor, label, alternative, caption], index) => {
+    const text = label.replace("（示意）", "");
+    return {
+      x: laneCenter(lanes.indexOf(actor)) - 70, y: top + 60 + rowGap * index, w: 140, h: 44, label: text,
+      lines: text.length > 10 ? [text.slice(0, 9), text.slice(9)] : null,
+      caption: caption || (label !== text ? "教学示例" : ""),
+      shape: alternative ? "diamond" : "", tone: alternative ? "decision-lane" : "neutral",
+    };
+  });
+  const backdrop = lanes.map((lane, index) => `<g class="swimlane-band ${hasDecisions && index === lanes.length - 1 ? "neutral" : colors[index % colors.length]}">
+    <rect x="${left + index * laneWidth + 3}" y="${top}" width="${laneWidth - 6}" height="${height - top - 12}" rx="8"/>
+    <rect class="lane-heading" x="${left + index * laneWidth + 3}" y="${top}" width="${laneWidth - 6}" height="41" rx="8"/>
+    <text x="${laneCenter(index)}" y="${top + 26}">${escapeHtml(lane)}</text>
+  </g>`).join("");
+  const lines = stepNodes.slice(0, -1).map((node, index) => {
+    const next = stepNodes[index + 1];
+    const x = node.x + node.w / 2;
+    const nextX = next.x + next.w / 2;
+    const y = node.y + node.h;
+    const middle = (y + next.y) / 2;
+    return { points: x === nextX ? [[x, y], [x, next.y]] : [[x, y], [x, middle], [nextX, middle], [nextX, next.y]],
+      label: steps[index][2] ? "是" : "", labelAt: [x + 12, middle + 2] };
+  });
+  const alternatives = [];
+  for (const [index, [, , alternative]] of steps.entries()) {
+    if (!alternative) continue;
+    const node = stepNodes[index];
+    const branch = { x: laneCenter(lanes.length - 1) - 70, y: node.y, w: 140, h: 44,
+      label: alternative.label, tone: "failure" };
+    alternatives.push(branch);
+    const middle = node.y + node.h / 2;
+    lines.push({ points: [[node.x + node.w, middle], [branch.x, middle]], label: "否",
+      labelAt: [node.x + node.w + 13, middle - 7], tone: "denied" });
+    if (alternative.returnTo === undefined) continue;
+    const target = stepNodes[alternative.returnTo];
+    const channel = width - left + 3;
+    const end = target.y + target.h / 2;
+    lines.push({ points: [[branch.x + branch.w, middle], [channel, middle], [channel, end], [target.x + target.w, end]],
+      label: "修改后重试", labelAt: [channel - 51, end - 8], tone: "dashed" });
+  }
+  if (branches.feedback) {
+    const { from, to, label } = branches.feedback;
+    const start = stepNodes[from];
+    const end = stepNodes[to];
+    const sy = start.y + start.h / 2;
+    const ey = end.y + end.h / 2;
+    const channel = width - left + 3;
+    lines.push({ points: [[start.x + start.w, sy], [channel, sy], [channel, ey], [end.x + end.w, ey]],
+      label, labelAt: [channel - 55, ey - 9], tone: "feedback" });
+  }
+  if (branches.parallel) {
+    const { from, label } = branches.parallel;
+    const origin = stepNodes[from];
+    const node = { ...origin, y: stepNodes.at(-1).y, label, caption: "商务并行支线", tone: "gold" };
+    const channel = left - 3;
+    alternatives.push(node);
+    lines.push({ points: [[origin.x, origin.y + 22], [channel, origin.y + 22], [channel, node.y + 22], [node.x, node.y + 22]], tone: "dashed" });
+  }
+  return `${mapDiagram(id, title, width, height, [...stepNodes, ...alternatives], lines, backdrop)}
+    <p class="subnote">从上到下读步骤，跨栏箭头表示责任交接。虚线表示回流、返回修改或并行支线。</p>
+    <details class="inside-details"><summary>按责任人读取步骤</summary><ol class="flow-transcript">
+      ${steps.map(([actor, label, alternative]) => `<li><b>${escapeHtml(actor)}</b> · ${escapeHtml(label)}
+        ${alternative ? `<div>是：继续下一步。否：${escapeHtml(alternative.label)}。</div>` : ""}</li>`).join("")}
+    </ol></details>`;
 }
 
 function stateDiagram(mod) {
-  return mod.states ? `<ul class="transition-list">${mod.states.map(([from, event, to]) => `
-    <li class="${from === "未创建" ? "state-entry linked-highlight" : ""}"><b class="state-node">${from}</b><span class="transition-event">${event}<span aria-hidden="true">⟶</span></span>
-    <b class="state-node ${to === "失败" || to === "已退回" ? "failure" : ""}">${to}</b></li>`).join("")}</ul>` :
-    `<p class="notice"><strong>不适用</strong> · ${mod.stateNote}</p>`;
+  if (!mod.states) return `<p class="notice"><strong>不适用</strong> · ${mod.stateNote}</p>`;
+  const nodes = mod.stateLayout.flatMap((row, y) => row.flatMap((label, x) => label ? [{
+    x: 18 + x * 219, y: 27 + y * 116, w: 128, h: 49, label, shape: "pill",
+    tone: ["已审批", "成功", "已建实例"].includes(label) ? "teal" :
+      ["失败", "已退回", "需复核"].includes(label) ? "failure" : "neutral",
+  }] : []));
+  const lines = mod.states.map(([from, event, to]) => {
+    const a = nodes.find((node) => node.label === from);
+    const b = nodes.find((node) => node.label === to);
+    const ax = a.x + a.w / 2;
+    const bx = b.x + b.w / 2;
+    const ay = a.y + a.h / 2;
+    const by = b.y + b.h / 2;
+    if (a.y === b.y) {
+      return { points: [[a.x + a.w, ay], [b.x, by]], label: event, labelAt: [(a.x + a.w + b.x) / 2, ay - 10] };
+    }
+    if (a.y > b.y) {
+      return { points: [[a.x, ay], [bx, ay], [bx, b.y + b.h]], label: event,
+        labelAt: [(a.x + bx) / 2, ay - 10], tone: "feedback" };
+    }
+    const lastColumn = bx > 410;
+    return { points: [[ax, a.y + a.h], [bx, b.y]], label: event,
+      labelAt: [bx + (lastColumn ? -10 : 10), (a.y + a.h + b.y) / 2 + 4], anchor: lastColumn ? "end" : "start" };
+  });
+  const width = Math.max(...nodes.map(({ x, w }) => x + w)) + 18;
+  return `${mapDiagram(`state-${mod.slug}`, `${mod.name} · 状态转换`, width, 218, nodes, lines)}
+    <p class="subnote">椭圆表示对象状态，箭头上的文字是触发转换的事件。示例或待确认转换已在箭头上标出。</p>
+    <details class="inside-details"><summary>状态转换清单</summary>
+      ${edgeList(mod.states.map(([from, event, to]) => [from, to, event]), (label) => label)}</details>`;
 }
 
+function decisionRequirements(mod, id, result) {
+  const groupWidth = 174;
+  const width = groupWidth * mod.rules.length + 24;
+  const finalWidth = 276;
+  const finalX = (width - finalWidth) / 2;
+  const outcome = result?.status || "最终决策";
+  const nodes = [{
+    x: finalX, y: 14, w: finalWidth, h: 61, label: mod.decision, caption: outcome, tone: "blue emphasis decision-output",
+  }];
+  const lines = [];
+  for (const [index, [key, label]] of mod.rules.entries()) {
+    const [decision, ...inputs] = decisionInputs[mod.slug][key];
+    const x = 14 + index * groupWidth;
+    const axis = x + 72;
+    const junction = finalX + (index + 1) * finalWidth / (mod.rules.length + 1);
+    const status = result?.rows[index].outcome;
+    nodes.push({
+      x, y: 129, w: 144, h: 59, label: decision, caption: { yes: "✓ 通过", no: "× 未通过", unknown: "? 待确认" }[status],
+      title: label, tone: `gold decision-requirement ${status || ""}`,
+    });
+    lines.push({ points: [[axis, 129], [axis, 103], [junction, 103], [junction, 75]] });
+    for (const [position, input] of inputs.entries()) {
+      const y = 225 + position * 52;
+      nodes.push({ x: x + 7, y, w: 130, h: 36, label: input, shape: "pill", tone: "neutral decision-input" });
+      const points = position === 0 ? [[axis, y], [axis, 188]] :
+        [[x + 137, y + 18], [x + 158, y + 18], [x + 158, 207], [x + 111, 207], [x + 111, 188]];
+      lines.push({ points });
+    }
+  }
+  return mapDiagram(id, "决策需求图（DRD）", width, 329, nodes, lines);
+}
+
+const scopeSymbols = { all: "✓", own: "✓", no: "–", pending: "?" };
+
 function permissionsTable(rows, label) {
-  return `<p class="scope-legend">${Object.entries(scopeNames).map(([key, name]) => `<span class="scope ${key}">${name}</span>`).join(" ")}</p>
-  <div class="table-scroll" tabindex="0" role="region" aria-label="${label}"><table><thead><tr><th scope="col">操作</th>
+  return `<div class="table-scroll permission-scroll" tabindex="0" role="region" aria-label="${label}"><table class="permission-matrix"><thead><tr><th scope="col">操作</th>
   ${roles.map((role) => `<th scope="col">${role}</th>`).join("")}</tr></thead>
   <tbody>${rows.map(([action, ...scopes]) => `<tr><th scope="row">${action}</th>
-    ${scopes.map((scope) => `<td><span class="scope ${scope}">${scopeNames[scope]}</span></td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    ${scopes.map((scope) => `<td><span class="matrix-cell ${scope}"><b aria-hidden="true">${scopeSymbols[scope]}</b> ${scopeNames[scope]}</span></td>`).join("")}</tr>`).join("")}</tbody></table></div>
+  <p class="scope-legend">${Object.entries(scopeNames).map(([key, name]) => `<span class="matrix-cell ${key}"><b aria-hidden="true">${scopeSymbols[key]}</b> ${name}</span>`).join(" ")}</p>`;
 }
 
 function sequenceDiagram(scene, active) {
