@@ -27,7 +27,7 @@ function scrollDiagram(id, label, svg, zoom = true) {
 }
 
 function diagramGraph(id, title, nodes, edges, options = {}) {
-  const colGap = 170;
+  const colGap = options.cardinalities ? 213 : 170;
   const rowGap = 112;
   const nodeWidth = 138;
   const nodeHeight = 55;
@@ -36,24 +36,53 @@ function diagramGraph(id, title, nodes, edges, options = {}) {
   const byId = Object.fromEntries(nodes.map((node) => [node.id, node]));
   const points = (node) => [node.x * colGap + 20, node.y * rowGap + 20];
 
-  const paths = edges.map(([from, to, label]) => {
+  const ports = edges.map(([from, to]) => {
     const a = byId[from];
     const b = byId[to];
-    const [ax, ay] = points(a);
-    const [bx, by] = points(b);
-    let path;
-    if (a.x === b.x) {
-      const down = ay < by;
-      path = `M ${ax + nodeWidth / 2} ${ay + (down ? nodeHeight : 0)} L ${bx + nodeWidth / 2} ${by + (down ? -5 : nodeHeight + 5)}`;
-    } else {
-      const right = ax < bx;
-      const start = ax + (right ? nodeWidth : 0);
-      const end = bx + (right ? -5 : nodeWidth + 5);
-      const middle = (start + end) / 2;
-      path = `M ${start} ${ay + nodeHeight / 2} C ${middle} ${ay + nodeHeight / 2}, ${middle} ${by + nodeHeight / 2}, ${end} ${by + nodeHeight / 2}`;
-    }
+    if (a.x === b.x) return a.y < b.y ? ["bottom", "top"] : ["top", "bottom"];
+    return a.x < b.x ? ["right", "left"] : ["left", "right"];
+  });
+  const portPosition = (index, end) => {
+    const node = byId[edges[index][end]];
+    const side = ports[index][end];
+    const [x, y] = points(node);
+    const vertical = side === "top" || side === "bottom";
+    const siblings = options.cardinalities ? edges.flatMap((edge, position) => (
+      (edge[0] === node.id && ports[position][0] === side) ||
+      (edge[1] === node.id && ports[position][1] === side) ? [position] : []
+    )) : [index];
+    const offset = (siblings.indexOf(index) - (siblings.length - 1) / 2) * 19;
+    return vertical
+      ? { x: x + nodeWidth / 2 + offset, y: y + (side === "bottom" ? nodeHeight : 0), dx: 0, dy: side === "bottom" ? 1 : -1 }
+      : { x: x + (side === "right" ? nodeWidth : 0), y: y + nodeHeight / 2 + offset, dx: side === "right" ? 1 : -1, dy: 0 };
+  };
+
+  const paths = edges.map(([from, to, label], index) => {
+    const a = portPosition(index, 0);
+    const b = portPosition(index, 1);
+    const lead = options.cardinalities ? 16 : 0;
+    const ax = a.x + a.dx * lead;
+    const bx = b.x + b.dx * (options.cardinalities ? lead : 5);
+    const by = b.y + b.dy * (options.cardinalities ? 0 : 5);
+    const middle = (ax + bx) / 2;
+    const path = a.dx === 0
+      ? `M ${a.x} ${a.y} L ${b.x} ${by}`
+      : `M ${a.x} ${a.y} H ${ax} C ${middle} ${a.y}, ${middle} ${b.y}, ${bx} ${b.y} H ${b.x + (options.cardinalities ? 0 : b.dx * 5)}`;
     const tone = options.edgeTone?.(from, to) || "";
-    return `<path class="graph-edge ${tone}" d="${path}" marker-end="url(#arrow-${id})"><title>${escapeHtml(`${a.label} → ${b.label}${label ? ` · ${label}` : ""}`)}</title></path>`;
+    const description = `${byId[from].label} ${options.cardinalities ? "—" : "→"} ${byId[to].label}${label ? ` · ${label}` : ""}`;
+    if (!options.cardinalities) {
+      return `<path class="graph-edge ${tone}" d="${path}" marker-end="url(#arrow-${id})"><title>${escapeHtml(description)}</title></path>`;
+    }
+    const [left, right] = label.split(":");
+    const endpoint = (port, value) => {
+      const x = port.x + (port.dx ? port.dx * (value.length > 1 ? 21 : 13) : 8);
+      const y = port.y + (port.dy ? port.dy * 16 + 4 : -7);
+      return `<text class="er-cardinality" x="${x}" y="${y}" text-anchor="${port.dy ? "start" : "middle"}">${escapeHtml(value)}</text>`;
+    };
+    return `<g class="er-relationship" data-cardinality="${escapeHtml(label)}" aria-label="${escapeHtml(description)}">
+      <title>${escapeHtml(description)}</title><path class="graph-edge" d="${path}"/>
+      ${endpoint(a, left)}${endpoint(b, right)}
+    </g>`;
   }).join("");
 
   const diagramNodes = nodes.map((node) => {
@@ -78,26 +107,92 @@ function edgeList(edges, label) {
 }
 
 function entityDiagram(mod, id, selected = "") {
-  const columns = mod.entities.length > 6 ? 3 : Math.min(3, mod.entities.length);
   const entityLabel = (key) => mod.entities.find((entity) => entity[0] === key)[1];
-  const nodes = mod.entities.map(([key, name], index) => ({
-    id: key, label: name, x: index % columns, y: Math.floor(index / columns),
-    tone: mod.focus.includes(key) ? "focus-node" : "",
-  }));
+  const nodes = mod.erLayout.flatMap((row, y) => row.flatMap((key, x) => key ? [{
+    id: key, label: entityLabel(key), x, y, tone: mod.focus.includes(key) ? "focus-node" : "",
+  }] : []));
   return `${diagramGraph(id, "概念实体与关系", nodes, mod.relations, {
-    action: id === "entity-graph" ? "entity" : undefined, selected,
+    action: id === "entity-graph" ? "entity" : undefined, selected, cardinalities: true,
     nodeTone: (key) => key === selected ? "selected" : "",
   })}
-    <p class="subnote">箭头表达图中的读取方向。基数以关系清单为准，M:N 通常在落库时拆为关联表。</p>
+    <p class="diagram-legend"><b>1:N</b> 一对多 <b>1:1</b> 一对一 <b>M:N</b> 多对多 <b>0..1</b> 可无或一条 <b>0..N</b> 可无或多条</p>
+    <p class="subnote">沿连线两端读取各实体的基数。概念属性和关系清单在图下展开。</p>
     <details class="inside-details"><summary>关系清单 · 基数</summary>${edgeList(mod.relations, entityLabel)}</details>
     <details class="inside-details"><summary>展开概念属性</summary><dl class="entity-attributes">
     ${mod.entities.map(([key, name, attrs]) => `<div data-entity-id="${identifiers.entity(mod, key)}" class="${mod.focus.includes(key) ? "linked-highlight" : ""}"><dt>${name}</dt><dd>${attrs}</dd></div>`).join("")}</dl></details>`;
 }
 
-function processFlow(steps, highlight = "") {
+function processFlow(steps) {
   return `<ol class="process-steps">${steps.map(([actor, label], index) => `
-    <li class="${label.includes(highlight) && highlight ? "linked-highlight" : ""}"><span class="step-order">${index + 1}</span><div><b>${label}</b><small>${actor}</small></div></li>`
+    <li><span class="step-order">${index + 1}</span><div><b>${label}</b><small>${actor}</small></div></li>`
   ).join("")}</ol>`;
+}
+
+function flowDiagram(steps, id, title) {
+  const width = 374;
+  const column = 92;
+  const branchColumn = 286;
+  const span = 160;
+  const decisionSpan = 168;
+  const gap = 97;
+  const yAt = (index) => 24 + index * gap;
+  const marker = `flow-arrow-${id}`;
+  const nodes = ["开始", ...steps.map(([, label]) => label), "结束"];
+
+  const caption = (label, x, y, actor) => {
+    const text = label.length > 11 ? [label.slice(0, 11), label.slice(11)] : [label];
+    return `<text x="${x}" y="${y - (text.length === 2 ? 12 : actor ? 4 : 0)}" dominant-baseline="middle">
+      ${text.map((line, index) => `<tspan x="${x}" dy="${index ? 15 : 0}">${escapeHtml(line)}</tspan>`).join("")}
+    </text>${actor ? `<text class="flow-actor" x="${x}" y="${y + (text.length === 2 ? 22 : 14)}">${escapeHtml(actor)}</text>` : ""}`;
+  };
+  const renderNode = (label, x, y, actor, kind) => {
+    const shape = kind === "decision"
+      ? `<polygon points="${x},${y - 35} ${x + decisionSpan / 2},${y} ${x},${y + 35} ${x - decisionSpan / 2},${y}"/>`
+      : `<rect x="${x - (kind === "terminal" ? 38 : span / 2)}" y="${y - (kind === "terminal" ? 16 : 24)}"
+        width="${kind === "terminal" ? 76 : span}" height="${kind === "terminal" ? 32 : 48}" rx="${kind === "terminal" ? 16 : 5}"/>`;
+    return `<g class="flow-node ${kind}">${shape}${caption(label, x, y, actor)}</g>`;
+  };
+  const path = (d, kind) => `<path class="flow-edge ${kind}" d="${d}" marker-end="url(#${marker})"/>`;
+  const branchText = (label, x, y) => `<text class="branch-label" x="${x}" y="${y}">${label}</text>`;
+  const toSvg = nodes.map((label, index) => {
+    const y = yAt(index);
+    if (index === 0 || index === nodes.length - 1) return renderNode(label, column, y, "", "terminal");
+    const [actor, , alternative] = steps[index - 1];
+    const kind = alternative ? "decision" : "action";
+    return renderNode(label, column, y, actor, kind) +
+      (alternative ? renderNode(alternative.label, branchColumn, y, "", "exception") : "");
+  }).join("");
+  const edges = nodes.slice(0, -1).map((_, index) => {
+    const y = yAt(index);
+    const alternative = steps[index - 1]?.[2];
+    const next = steps[index]?.[2];
+    const startY = y + (index === 0 ? 16 : alternative ? 35 : 24);
+    const endY = yAt(index + 1) - (index + 1 === nodes.length - 1 ? 16 : next ? 35 : 24) - 4;
+    let result = path(`M ${column} ${startY} V ${endY}`, alternative ? "accepted" : "forward");
+    if (!alternative) return result;
+    result += branchText("是", column + 12, startY + 16);
+    result += path(`M ${column + decisionSpan / 2} ${y} H ${branchColumn - span / 2 - 4}`, "rejected");
+    result += branchText("否", column + decisionSpan / 2 + 6, y - 8);
+    if (alternative.returnTo !== undefined) {
+      const end = yAt(alternative.returnTo + 1);
+      const channel = width - 3;
+      result += path(`M ${branchColumn + span / 2} ${y} H ${channel} V ${end} H ${column + span / 2 + 4}`, "return");
+      result += branchText("修改后重试", branchColumn - 22, end - 8);
+    }
+    return result;
+  }).join("");
+  const height = yAt(nodes.length - 1) + 23;
+  const svg = `<svg class="flow-graph" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" aria-label="${escapeHtml(title)}">
+    <defs><marker id="${marker}" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z"/></marker></defs>
+    ${edges}${toSvg}</svg>`;
+  return `${scrollDiagram(id, title, svg)}
+    <p class="diagram-legend"><b>矩形</b> 操作 <b>菱形</b> 决策 <b>虚线</b> 返回修改</p>
+    <details class="inside-details"><summary>流程文字说明</summary><ol class="flow-transcript">
+      ${steps.map(([actor, label, alternative]) => `<li><b>${escapeHtml(label)}</b> · ${escapeHtml(actor)}
+        ${alternative ? `<div>是 → 进入下一步<br>否 → ${escapeHtml(alternative.label)}${alternative.returnTo === undefined ? "" :
+          `，再回到「${escapeHtml(steps[alternative.returnTo][1])}」`}。</div>` : ""}
+      </li>`).join("")}
+    </ol></details>`;
 }
 
 function swimlanes(steps, title) {

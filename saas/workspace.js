@@ -289,7 +289,7 @@ function moduleViewMarkup(mod, view, comparison = false) {
   if (view === "flow") return `${comparison ? "" : `<div class="actions flow-switch">
     <button type="button" data-action="flow-mode" data-value="flow" aria-pressed="${!swimlaneMode}">流程图</button>
     <button type="button" data-action="flow-mode" data-value="lanes" aria-pressed="${swimlaneMode}">泳道图</button></div>`}
-    ${swimlaneMode && !comparison ? swimlanes(mod.flow, `${mod.name}泳道`) : processFlow(mod.flow, mod.slug === "render" ? "提交渲染" : "")}
+    ${swimlaneMode && !comparison ? swimlanes(mod.flow, `${mod.name}泳道`) : flowDiagram(mod.flow, `flow-${mod.slug}`, mod.scenario)}
     <p class="notice"><b>异常路径</b> · ${mod.exception}</p>`;
   if (view === "state") return stateDiagram(mod);
   if (view === "decision") return comparison ? decisionTable(mod) : decisionMarkup(mod);

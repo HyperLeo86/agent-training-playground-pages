@@ -275,3 +275,30 @@
   .demo-form { grid-template-columns: minmax(0, 1fr); }
   .module-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.diagram-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .28rem .48rem; color: var(--muted); font-size: .875rem; margin-top: .6rem; }
+.diagram-legend b { background: #e5eef6; color: #214f79; border-radius: .25rem; padding: .02rem .28rem; }
+.er-relationship .graph-edge { stroke: #506d85; stroke-width: 1.45; }
+.er-cardinality, .branch-label {
+  fill: #163f61;
+  font: 680 14px system-ui, sans-serif;
+  paint-order: stroke fill;
+  stroke: #f5f8fa;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.diagram-scroll svg.flow-graph:not([style]) { max-width: 100%; }
+.flow-graph marker path { fill: #4c718d; }
+.flow-edge { fill: none; stroke: #62859e; stroke-width: 1.6; }
+.flow-edge.accepted { stroke: #25816b; }
+.flow-edge.rejected { stroke: #a4574d; }
+.flow-edge.return { stroke: #a4574d; stroke-dasharray: 5 4; }
+.flow-node :is(rect, polygon) { fill: #fff; stroke: #6f92ad; stroke-width: 1.5; }
+.flow-node.terminal rect { fill: #e5f2ed; stroke: #498b75; }
+.flow-node.decision polygon { fill: #e5eff8; stroke: #3c78a9; }
+.flow-node.exception rect { fill: #faeeeb; stroke: #b35f54; }
+.flow-node text { text-anchor: middle; fill: #1b3448; font: 650 13.5px system-ui, sans-serif; }
+.flow-node text.flow-actor { fill: #526879; font-size: 10.5px; font-weight: 500; }
+.flow-transcript { list-style: decimal; padding-inline-start: 1.75rem !important; color: var(--muted); }
+.flow-transcript li { padding: .18rem 0; }
