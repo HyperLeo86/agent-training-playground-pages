@@ -1,20 +1,41 @@
-const referenceStackGroups = [
-  ["L1 · 接入层", "Access", "通过 HTTPS 接收请求，把页面与 API 流量路由到对应服务。", "amber", "workflow", ["caddy"]],
-  ["L2 · 表现层", "Presentation", "构建浏览器界面、组件及前端数据访问。", "indigo", "panels-top-left", ["react", "typescript", "vite", "shadcn", "tanstack-query"]],
-  ["L3 · 应用与领域层", "Application / Domain", "为 CRM、项目、分析、交付、授权与通知模块提供 API 契约、业务规则及集成边界。", "blue", "braces", ["fastapi", "pydantic", "openapi", "json", "jwt", "domain-model", "state-machine", "adapter"]],
-  ["L4 · 数据与服务层", "Data / Services", "保存业务数据与文件，提供身份和数据访问能力。Redis 和 Celery 按需引入。", "green", "database", ["postgresql", "supabase", "supabase-auth", "supabase-storage", "sqlalchemy", "alembic", "redis", "celery"]],
-  ["L5 · 专业计算扩展层", "Execution", "通过独立 Worker 按需运行分析、渲染或批处理。", "teal", "zap", ["local-worker", "cloud-worker", "nextflow", "r-lang", "python"]],
-  ["跨层 · 工程治理", "Engineering Governance", "版本与测试、构建与运行、可观测性、数据恢复、凭据和架构决策。", "blue", "layers", ["git-github", "pytest", "playwright", "github-actions", "docker-compose", "observability", "backup-restore", "secrets-management", "adr", "agents-md"]],
-];
-
-const productionStackGroups = [
-  ["边缘接入层", "Edge Layer", "保留 Caddy，按流量、缓存与防护需求评估 CDN 和 WAF。", "amber", "workflow", ["cdn", "waf", "caddy"]],
-  ["应用层", "Application Layer", "FastAPI 可扩为多个无状态实例，共用领域规则、身份与授权。", "blue", "braces", ["fastapi", "domain-model", "jwt", "supabase-auth"]],
-  ["数据平面", "Data Plane", "以 PostgreSQL 主库为核心，按需加入副本、对象存储和 Redis。", "green", "database", ["postgresql", "postgres-replica", "object-storage", "redis"]],
-  ["执行平面", "Execution Plane", "由任务控制引擎分派作业，可混用云端 Celery、实验室 Worker 与弹性算力。", "indigo", "zap", ["task-control", "celery", "local-worker", "cloud-worker", "elastic-compute"]],
-  ["可观测性", "Observability", "关联指标、日志与追踪，定位从请求到后台任务的失败。", "teal", "layers", ["observability", "opentelemetry", "prometheus", "grafana", "sentry"]],
-  ["安全与可靠性", "Security &amp; Reliability", "围绕访问、操作留痕、容量保护和恢复建立防线。", "red", "puzzle", ["secrets-management", "audit-logging", "backup-restore", "disaster-recovery", "rate-limiting", "dependency-security"]],
-  ["工程控制平面", "Engineering Control Plane", "用自动校验和人工审批管理变更风险。", "indigo", "layers", ["ci-gate", "architecture-tests", "contract-tests", "migration-checks", "iac", "human-approval"]],
+const stackLayers = [
+  {
+    id: "access", title: "接入层", subtitle: "Access", color: "amber", glyph: "workflow",
+    reference: ["通过 HTTPS 接收请求，把页面与 API 流量路由到对应服务。", ["caddy"]],
+    production: ["保留 Caddy，按流量、缓存与防护需求评估 CDN 和 WAF。", ["cdn", "waf", "caddy"]],
+  },
+  {
+    id: "presentation", title: "表现层", subtitle: "Presentation", color: "indigo", glyph: "panels-top-left",
+    reference: ["构建浏览器界面、组件及前端数据访问。", ["react", "typescript", "vite", "shadcn", "tanstack-query"]],
+  },
+  {
+    id: "application", title: "应用与领域层", subtitle: "Application / Domain", color: "blue", glyph: "braces",
+    reference: ["为 CRM、项目、分析、交付、授权与通知模块提供 API 契约、业务规则及集成边界。", ["fastapi", "pydantic", "openapi", "json", "jwt", "domain-model", "state-machine", "adapter"]],
+    production: ["FastAPI 可扩为多个无状态实例，共用领域规则、身份与授权。", ["fastapi", "domain-model", "jwt", "supabase-auth"]],
+  },
+  {
+    id: "data", title: "数据与服务层", subtitle: "Data / Services", color: "green", glyph: "database",
+    reference: ["保存业务数据与文件，提供身份和数据访问能力。Redis 和 Celery 按需引入。", ["postgresql", "supabase", "supabase-auth", "supabase-storage", "sqlalchemy", "alembic", "redis", "celery"]],
+    production: ["以 PostgreSQL 主库为核心，按需加入副本、对象存储和 Redis。", ["postgresql", "postgres-replica", "object-storage", "redis"]],
+  },
+  {
+    id: "execution", title: "执行层", subtitle: "Execution", color: "teal", glyph: "zap",
+    reference: ["通过独立 Worker 按需运行分析、渲染或批处理。", ["local-worker", "cloud-worker", "nextflow", "r-lang", "python"]],
+    production: ["由任务控制引擎分派作业，可混用云端 Celery、实验室 Worker 与弹性算力。", ["task-control", "celery", "local-worker", "cloud-worker", "elastic-compute"]],
+  },
+  {
+    id: "observability", title: "可观测性", subtitle: "Observability", color: "teal", glyph: "layers",
+    production: ["关联指标、日志与追踪，定位从请求到后台任务的失败。", ["observability", "opentelemetry", "prometheus", "grafana", "sentry"]],
+  },
+  {
+    id: "reliability", title: "安全与可靠性", subtitle: "Security &amp; Reliability", color: "red", glyph: "puzzle",
+    production: ["围绕访问、操作留痕、容量保护和恢复建立防线。", ["secrets-management", "audit-logging", "backup-restore", "disaster-recovery", "rate-limiting", "dependency-security"]],
+  },
+  {
+    id: "governance", title: "工程治理", subtitle: "Engineering Governance", color: "blue", glyph: "layers",
+    reference: ["版本与测试、构建与运行、可观测性、数据恢复、凭据和架构决策。", ["git-github", "pytest", "playwright", "github-actions", "docker-compose", "observability", "backup-restore", "secrets-management", "adr", "agents-md"]],
+    production: ["用自动校验和人工审批管理变更风险。", ["ci-gate", "architecture-tests", "contract-tests", "migration-checks", "iac", "human-approval"]],
+  },
 ];
 
 // 每条 notes 按 learning.js 中 dimensions 的十个维度排列。

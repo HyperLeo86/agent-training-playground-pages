@@ -28,39 +28,46 @@ function catalog() {
         <h2 id="page-title" tabindex="-1">技术栈目录</h2>
         <p>对比 SRA-01 的参考架构与生产演进。点开卡片查看十维学习清单和参考资料。</p>
       </header>
-      <div class="stack-comparison">
-        ${stackColumn("reference", "参考架构", referenceStackGroups)}
-        ${stackColumn("production", "生产演进", productionStackGroups)}
+      <div class="stack-comparison" style="--stack-row-count: ${stackLayers.length + 1}">
+        ${stackColumn("reference", "参考架构")}
+        ${stackColumn("production", "生产演进")}
       </div>
     </section>`;
 }
 
-function stackColumn(id, label, groups) {
+function stackColumn(side, label) {
   return `
-    <section class="stack-column" aria-labelledby="stack-${id}-title">
-      <h3 class="stack-column-title" id="stack-${id}-title" tabindex="-1">${label}</h3>
-      <div class="stack-groups">
-        ${groups.map(([title, subtitle, description, color, glyph, slugs], index) => `
-          <section class="stack-group ${color}" aria-labelledby="stack-${id}-group-${index}">
-            <header class="stack-group-heading">
-              <h4 id="stack-${id}-group-${index}">${title}<small lang="en">${subtitle}</small></h4>
-              <p>${description}</p>
-            </header>
-            <ul class="stack-cards" role="list">
-              ${slugs.map((slug) => {
-                const technology = stackBySlug.get(slug);
-                return `<li>
-                  <a class="catalog-row" href="#tech/${slug}">
-                    <span class="tile ${technology.color || color}">${icon(technology.icon || glyph)}</span>
-                    <span class="technology-label"><strong>${technology.name}</strong><small>${technology.category}</small></span>
-                    <span class="row-affordance">${icon("chevron-right")}</span>
-                  </a>
-                </li>`;
-              }).join("")}
-            </ul>
-          </section>
-        `).join("")}
-      </div>
+    <section class="stack-column" aria-labelledby="stack-${side}-title">
+      <h3 class="stack-column-title" id="stack-${side}-title" tabindex="-1">${label}</h3>
+      ${stackLayers.map((layer) => stackGroup(side, layer)).join("")}
+    </section>`;
+}
+
+function stackGroup(side, layer) {
+  const { id, title, subtitle, color, glyph } = layer;
+  const entry = layer[side];
+  if (!entry) return `<div class="stack-gap" data-layer="${id}" aria-hidden="true"></div>`;
+  const [description, slugs] = entry;
+  const headingId = `stack-${side}-${id}`;
+
+  return `
+    <section class="stack-group ${color}" data-layer="${id}" aria-labelledby="${headingId}">
+      <header class="stack-group-heading">
+        <h4 id="${headingId}">${title}<small lang="en">${subtitle}</small></h4>
+        <p>${description}</p>
+      </header>
+      <ul class="stack-cards" role="list">
+        ${slugs.map((slug) => {
+          const technology = stackBySlug.get(slug);
+          return `<li>
+            <a class="catalog-row" href="#tech/${slug}">
+              <span class="tile ${technology.color || color}">${icon(technology.icon || glyph)}</span>
+              <span class="technology-label"><strong>${technology.name}</strong><small>${technology.category}</small></span>
+              <span class="row-affordance">${icon("chevron-right")}</span>
+            </a>
+          </li>`;
+        }).join("")}
+      </ul>
     </section>`;
 }
 
