@@ -68,48 +68,44 @@ function learningPage(technology) {
 function learningList(technology) {
   const notes = learningNotes[technology.slug];
   return `
-    <div class="learning-layout">
-      <nav class="dimensions-nav" aria-label="十维学习目录">
-        <h3>学习目录</h3>
-        <ol role="list">
-          ${dimensions.map(([slug, , label], index) => `
-            <li><a href="#tech/${technology.slug}/${slug}"><span class="number">${itemNumber(index)}</span>${label}</a></li>
-          `).join("")}
-        </ol>
-      </nav>
-      <section class="learning-list" aria-labelledby="model-title">
-        <h3 id="model-title">技术组件认知模型</h3>
-        <div class="dimension-header" aria-hidden="true">
-          <span>序号</span><span>认知维度</span><span>必须搞清楚的问题与 ${technology.name} 示例</span>
-        </div>
-        <ol role="list">
-          ${dimensions.map(([slug, name, label, question], index) => `
-            <li class="dimension" id="dimension-${slug}" tabindex="-1">
-              <span class="number">${itemNumber(index)}</span>
-              <h4>${label}<small lang="en">${name}</small></h4>
-              <div><p class="question">${question}</p><p class="answer">${notes[slug]}</p></div>
-            </li>
-          `).join("")}
-        </ol>
-      </section>
-    </div>`;
+    <section class="learning-list" aria-labelledby="model-title">
+      <h3 id="model-title">技术组件认知模型</h3>
+      <div class="dimension-header" aria-hidden="true">
+        <span>序号</span><span>认知维度</span><span>必须搞清楚的问题与 ${technology.name} 示例</span>
+      </div>
+      <ol role="list">
+        ${dimensions.map(([slug, name, label, question], index) => `
+          <li class="dimension" id="dimension-${slug}" tabindex="-1">
+            <span class="number">${itemNumber(index)}</span>
+            <h4>${label}<small lang="en">${name}</small></h4>
+            <div><p class="question">${question}</p><p class="answer">${notes[slug]}</p></div>
+          </li>
+        `).join("")}
+      </ol>
+    </section>`;
 }
 
 function renderPage(isNavigation) {
   const [section, slug, dimension] = location.hash.slice(1).split("/");
   const isArchitecture = section === "architecture" || section === "skill";
+  const activeTab = isArchitecture ? "architecture" : section === "ui" ? "ui" : "tech";
   const group = isArchitecture && architectureGroups.find((item) => item.topics.some((topic) => topic.slug === slug));
   const architectureTopic = group && group.topics.find((topic) => topic.slug === slug);
   const technology = section === "tech" && technologies.find((item) => item.slug === slug);
-  const pageName = isArchitecture ? (architectureTopic?.title || architectureTitle) : technology?.name;
+  const pageName = { architecture: architectureTopic?.title || architectureTitle, ui: "UI 组件库", tech: technology?.name }[activeTab];
   document.title = pageName ? `${pageName} · ${siteTitle}` : siteTitle;
 
   for (const tab of tabs) {
-    if (tab.dataset.tab === (isArchitecture ? "architecture" : "tech")) {
+    if (tab.dataset.tab === activeTab) {
       tab.setAttribute("aria-current", "page");
     } else {
       tab.removeAttribute("aria-current");
     }
+  }
+
+  if (activeTab === "ui") {
+    showUiLibrary(page, slug, isNavigation);
+    return;
   }
 
   if (isArchitecture) {
@@ -120,7 +116,6 @@ function renderPage(isNavigation) {
 
   const target = dimension && document.getElementById(`dimension-${dimension}`);
   if (target) {
-    page.querySelector(`.dimensions-nav a[href="#tech/${technology.slug}/${dimension}"]`)?.setAttribute("aria-current", "location");
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "start" });
   } else if (isNavigation) {
