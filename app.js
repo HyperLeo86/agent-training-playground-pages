@@ -21,23 +21,29 @@ function itemNumber(index) {
   return String(index + 1).padStart(2, "0");
 }
 
-function catalog(isProduction) {
-  const groups = isProduction ? productionStackGroups : referenceStackGroups;
+function catalog() {
   return `
     <section aria-labelledby="page-title">
       <header class="page-heading">
         <h2 id="page-title" tabindex="-1">技术栈目录</h2>
-        <p>按 SRA-01 的架构层级浏览。点开卡片查看十维学习清单和参考资料。</p>
+        <p>对比 SRA-01 的参考架构与生产演进。点开卡片查看十维学习清单和参考资料。</p>
       </header>
-      <nav class="stack-views" aria-label="技术栈视图">
-        <a href="#tech" ${isProduction ? "" : 'aria-current="location"'}>参考架构</a>
-        <a href="#tech/production" ${isProduction ? 'aria-current="location"' : ""}>生产演进</a>
-      </nav>
+      <div class="stack-comparison">
+        ${stackColumn("reference", "参考架构", referenceStackGroups)}
+        ${stackColumn("production", "生产演进", productionStackGroups)}
+      </div>
+    </section>`;
+}
+
+function stackColumn(id, label, groups) {
+  return `
+    <section class="stack-column" aria-labelledby="stack-${id}-title">
+      <h3 class="stack-column-title" id="stack-${id}-title" tabindex="-1">${label}</h3>
       <div class="stack-groups">
         ${groups.map(([title, subtitle, description, color, glyph, slugs], index) => `
-          <section class="stack-group ${color}" aria-labelledby="stack-group-${index}">
+          <section class="stack-group ${color}" aria-labelledby="stack-${id}-group-${index}">
             <header class="stack-group-heading">
-              <h3 id="stack-group-${index}">${title}<small lang="en">${subtitle}</small></h3>
+              <h4 id="stack-${id}-group-${index}">${title}<small lang="en">${subtitle}</small></h4>
               <p>${description}</p>
             </header>
             <ul class="stack-cards" role="list">
@@ -120,10 +126,12 @@ function renderPage(isNavigation) {
   if (isArchitecture) {
     page.innerHTML = architectureTopic ? architecturePage(architectureTopic, group) : architectureCatalog();
   } else {
-    page.innerHTML = technology ? learningPage(technology) : catalog(section === "tech" && slug === "production");
+    page.innerHTML = technology ? learningPage(technology) : catalog();
   }
 
-  const target = dimension && document.getElementById(`dimension-${dimension}`);
+  const target = section === "tech" && slug === "production"
+    ? document.getElementById("stack-production-title")
+    : dimension && document.getElementById(`dimension-${dimension}`);
   if (target) {
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "start" });
